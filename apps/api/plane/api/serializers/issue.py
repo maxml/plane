@@ -611,6 +611,12 @@ class IssueRelationRemoveSerializer(serializers.Serializer):
     related_issue = serializers.UUIDField(
         required=True, help_text="ID of the related work item to remove relation with"
     )
+    relation_type = serializers.ChoiceField(
+        choices=IssueRelationCreateSerializer.RELATION_TYPE_CHOICES,
+        required=False,
+        help_text="Type of the relation to remove, from this work item's side. "
+        "Required only when the two work items are related in more than one way.",
+    )
 
 
 class IssueRelationSerializer(BaseSerializer):
