@@ -47,6 +47,7 @@ from plane.api.serializers import (
     IssueCommentSerializer,
     IssueLinkSerializer,
     IssueRelationCreateSerializer,
+    IssueRelationRemoveSerializer,
     IssueRelationResponseSerializer,
     IssueRelationSerializer,
     IssueSerializer,
@@ -2587,3 +2588,107 @@ class IssueRelationListCreateAPIEndpoint(BaseAPIView):
             serializer_class(refetched_relations, many=True).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+# Stored relation type -> the same relation seen from its related work item.
+REVERSE_RELATION_TYPE = {
+    "blocked_by": "blocking",
+    "start_before": "start_after",
+    "finish_before": "finish_after",
+    "duplicate": "duplicate",
+    "relates_to": "relates_to",
+}
+
+
+class IssueRelationRemoveAPIEndpoint(BaseAPIView):
+    """Issue Relation Remove Endpoint"""
+
+    model = IssueRelation
+    permission_classes = [ProjectEntityPermission]
+
+    @work_item_relation_docs(
+        operation_id="remove_work_item_relation",
+        summary="Remove work item relation",
+        description="Remove the relation between a work item and a related work item. Pass relation_type "
+        "(from this work item's side) when the two are related in more than one way.",
+        parameters=[
+            ISSUE_ID_PARAMETER,
+        ],
+        request=OpenApiRequest(
+            request=IssueRelationRemoveSerializer,
+            examples=[
+                OpenApiExample(
+                    name="Remove blocked_by relation",
+                    value={
+                        "related_issue": "550e8400-e29b-41d4-a716-446655440001",
+                        "relation_type": "blocked_by",
+                    },
+                )
+            ],
+        ),
+        responses={
+            204: OpenApiResponse(description="Work item relation removed successfully"),
+            400: INVALID_REQUEST_RESPONSE,
+            404: ISSUE_NOT_FOUND_RESPONSE,
+        },
+    )
+    def post(self, request, slug, project_id, issue_id):
+        """Remove work item relation
+
+        Remove one relation between two work items, in either direction.
+        Automatically tracks relation removal activity.
+        """
+        serializer = IssueRelationRemoveSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        related_issue_id = serializer.validated_data["related_issue"]
+        relation_type = serializer.validated_data.get("relation_type")
+
+        # The permission was checked on project_id: the work item must belong to it.
+        if not Issue.issue_objects.filter(pk=issue_id, project_id=project_id, workspace__slug=slug).exists():
+            return Response({"error": "Work item not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        # Each match with its type as seen from issue_id, as the list endpoint reports it.
+        matches = [
+            (
+                relation,
+                relation.relation_type
+                if relation.issue_id == issue_id
+                else REVERSE_RELATION_TYPE.get(relation.relation_type, relation.relation_type),
+            )
+            for relation in IssueRelation.objects.filter(
+                Q(issue_id=issue_id, related_issue_id=related_issue_id)
+                | Q(issue_id=related_issue_id, related_issue_id=issue_id),
+                workspace__slug=slug,
+            )
+        ]
+        if relation_type is not None:
+            matches = [(relation, seen_as) for relation, seen_as in matches if seen_as == relation_type]
+        if not matches:
+            return Response({"error": "Work item relation not found"}, status=status.HTTP_404_NOT_FOUND)
+        if len(matches) > 1:
+            return Response(
+                {
+                    "error": "The work items are related in more than one way; pass relation_type",
+                    "relation_types": sorted(seen_as for _, seen_as in matches),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        relation, seen_as = matches[0]
+        current_instance = json.dumps(IssueRelationSerializer(relation).data, cls=DjangoJSONEncoder)
+        relation.delete()
+        issue_activity.delay(
+            type="issue_relation.activity.deleted",
+            requested_data=json.dumps(
+                {"related_issue": str(related_issue_id), "relation_type": seen_as}, cls=DjangoJSONEncoder
+            ),
+            actor_id=str(request.user.id),
+            issue_id=str(issue_id),
+            project_id=str(project_id),
+            current_instance=current_instance,
+            epoch=int(timezone.now().timestamp()),
+            notification=True,
+            origin=base_host(request=request, is_app=True),
+        )
+        return Response(status=status.HTTP_204_NO_CONTENT)
