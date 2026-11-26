@@ -9,6 +9,7 @@ import { fileTypeFromBuffer } from "file-type";
 // plane imports
 import type { TFileMetaDataLite, TFileSignedURLResponse } from "@plane/types";
 import { DANGEROUS_EXTENSIONS } from "@plane/constants";
+import { detectTextFileMimeType } from "./text-mime";
 
 /**
  * @description Filename validation - checks for double extensions and dangerous patterns
@@ -103,8 +104,9 @@ const validateAndDetectFileType = async (file: File): Promise<string> => {
     console.warn("Error detecting file type from signature:", _error);
   }
 
-  // fallback for unknown files
-  return "";
+  // Plain text has no magic signature. Keep binary detection authoritative,
+  // then infer only validated UTF-8 document formats rather than an empty type.
+  return detectTextFileMimeType(file);
 };
 
 /**
