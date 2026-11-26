@@ -55,23 +55,21 @@ export const IssueAttachmentsListItem = observer(function IssueAttachmentsListIt
 
   return (
     <>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          window.open(fileURL, "_blank");
-        }}
-      >
+      <div>
         <div className="group flex h-11 items-center justify-between gap-3 pr-2 pl-3 hover:bg-surface-2">
-          <div className="flex items-center gap-3 truncate text-body-xs-regular">
+          <a
+            href={fileURL}
+            download={attachment.attributes.name}
+            className="flex items-center gap-3 truncate text-body-xs-regular"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center gap-3">{fileIcon}</div>
             <Tooltip label={`${fileName}.${fileExtension}`} layout="stacked" disabled={isMobile}>
               <p className="truncate font-medium text-secondary">{`${fileName}.${fileExtension}`}</p>
             </Tooltip>
             <span className="flex size-1.5 rounded-full bg-layer-1" />
             <span className="shrink-0 text-placeholder">{convertBytesToSize(attachment.attributes.size)}</span>
-          </div>
+          </a>
 
           <div className="flex items-center gap-3">
             {attachment?.created_by && (
@@ -90,8 +88,7 @@ export const IssueAttachmentsListItem = observer(function IssueAttachmentsListIt
               </>
             )}
 
-            {/* The whole row is a button that opens the attachment, so the menu's own
-                activation must not reach it. */}
+            {/* Keep menu activation local; the download anchor is a separate control. */}
             <div
               role="presentation"
               onClick={(e) => {
@@ -128,7 +125,7 @@ export const IssueAttachmentsListItem = observer(function IssueAttachmentsListIt
             </div>
           </div>
         </div>
-      </button>
+      </div>
     </>
   );
 });
