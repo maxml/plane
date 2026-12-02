@@ -1,5 +1,6 @@
+/* eslint-disable no-await-in-loop -- tiny sequential file-validation assertions */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { File } from "node:buffer";
 import { detectTextFileMimeType } from "../src/file/text-mime.ts";
 
@@ -19,7 +20,12 @@ test("an incomplete UTF-8 character at the sample boundary is not a binary file"
   assert.equal(await detectTextFileMimeType(new File(["a".repeat(4095) + "ї\n"], "large.txt")), "text/plain");
 });
 test("binary bytes and NUL do not become text just because of the extension", async () => {
-  for (const bytes of [[0, 1, 2], [0xff, 0xfe, 0x00], [0xc3, 0x28], [65, 127]]) {
+  for (const bytes of [
+    [0, 1, 2],
+    [0xff, 0xfe, 0x00],
+    [0xc3, 0x28],
+    [65, 127],
+  ]) {
     assert.equal(await detectTextFileMimeType(new File([new Uint8Array(bytes)], "binary.txt")), "");
   }
 });
