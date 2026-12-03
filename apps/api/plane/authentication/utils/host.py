@@ -11,6 +11,7 @@ from rest_framework.request import Request
 
 # Module imports
 from plane.utils.ip_address import get_client_ip
+from plane.utils.host import _request_base_host
 
 
 def base_host(
@@ -34,9 +35,9 @@ def base_host(
             admin_base_path += "/"
 
         if settings.ADMIN_BASE_URL:
-            return settings.ADMIN_BASE_URL + admin_base_path
+            return _request_base_host(request, settings.ADMIN_BASE_URL) + admin_base_path
         else:
-            return base_origin + admin_base_path
+            return _request_base_host(request, base_origin) + admin_base_path
 
     # Space redirection
     if is_space:
@@ -49,16 +50,16 @@ def base_host(
             space_base_path += "/"
 
         if settings.SPACE_BASE_URL:
-            return settings.SPACE_BASE_URL + space_base_path
+            return _request_base_host(request, settings.SPACE_BASE_URL) + space_base_path
         else:
-            return base_origin + space_base_path
+            return _request_base_host(request, base_origin) + space_base_path
 
     # App Redirection
     if is_app:
         if settings.APP_BASE_URL:
-            return settings.APP_BASE_URL
+            return _request_base_host(request, settings.APP_BASE_URL)
         else:
-            return base_origin
+            return _request_base_host(request, base_origin)
 
     return base_origin
 
