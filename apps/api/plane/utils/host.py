@@ -17,6 +17,34 @@ from rest_framework.request import Request
 from plane.utils.ip_address import get_client_ip
 
 
+def configured_browser_origins() -> tuple[str, ...]:
+    """Return only explicit, structurally valid HTTP browser origins."""
+    allowed = getattr(settings, "CORS_ALLOWED_ORIGINS", [])
+    if not isinstance(allowed, (list, tuple)):
+        return ()
+    valid = []
+    for origin in allowed:
+        if not isinstance(origin, str) or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in origin):
+            continue
+        try:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme not in ("http", "https")
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+            ):
+                continue
+            _ = parsed.port
+        except ValueError:
+            continue
+        valid.append(origin)
+    return tuple(valid)
+
+
 def _request_base_host(request: Request | HttpRequest | None, configured: str) -> str:
     """Keep shared-host apps on the caller's explicitly trusted browser origin.
 
@@ -52,8 +80,7 @@ def _request_base_host(request: Request | HttpRequest | None, configured: str) -
     except ValueError:
         return configured
     candidate = f"{parsed.scheme}://{parsed.netloc}"
-    allowed = getattr(settings, "CORS_ALLOWED_ORIGINS", [])
-    if isinstance(allowed, (list, tuple)) and candidate in allowed:
+    if candidate in configured_browser_origins():
         return candidate
     return configured
 

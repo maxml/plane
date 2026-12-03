@@ -10,6 +10,8 @@ from django.conf import settings
 import os
 from urllib.parse import unquote, urlparse
 
+from plane.utils.host import configured_browser_origins
+
 
 def sanitize_filename(filename):
     """
@@ -99,6 +101,12 @@ def get_allowed_hosts() -> list[str]:
             host = urlparse(setting).netloc
             if host and host not in allowed_hosts:
                 allowed_hosts.append(host)
+    # A browser door may differ from the canonical URL. Keep its validated
+    # next_path (including an MCP consent return path) on that trusted door.
+    for origin in configured_browser_origins():
+        host = urlparse(origin).netloc
+        if host not in allowed_hosts:
+            allowed_hosts.append(host)
     return allowed_hosts
 
 
