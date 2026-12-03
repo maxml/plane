@@ -8,6 +8,7 @@ import uuid
 
 # Django imports
 from django.conf import settings
+from django.core.exceptions import SuspiciousOperation
 
 # Third party imports
 import boto3
@@ -16,6 +17,7 @@ from urllib.parse import quote
 
 # Module imports
 from plane.utils.exception_logger import log_exception
+from plane.utils.host import configured_browser_origins
 from storages.backends.s3boto3 import S3Boto3Storage
 
 
@@ -52,13 +54,24 @@ class S3Storage(S3Boto3Storage):
                 endpoint_protocol = "https"
             else:
                 endpoint_protocol = request.scheme if request else "http"
+            endpoint_url = f"{endpoint_protocol}://{request.get_host()}" if request else self.aws_s3_endpoint_url
+            if request is not None:
+                # The external edge uses a private Host/SNI through its TLS tunnel.
+                # Carry its public file origin separately; it can choose only an
+                # explicit browser origin, never an arbitrary signed-URL destination.
+                # This header grants no authentication or project access.
+                external = request.META.get("HTTP_X_PLANE_EXTERNAL_ORIGIN")
+                if external is not None:
+                    if external not in configured_browser_origins():
+                        raise SuspiciousOperation("Unconfigured external storage origin")
+                    endpoint_url = external
             # Create an S3 client for MinIO
             self.s3_client = boto3.client(
                 "s3",
                 aws_access_key_id=self.aws_access_key_id,
                 aws_secret_access_key=self.aws_secret_access_key,
                 region_name=self.aws_region,
-                endpoint_url=(f"{endpoint_protocol}://{request.get_host()}" if request else self.aws_s3_endpoint_url),
+                endpoint_url=endpoint_url,
                 config=boto3.session.Config(signature_version="s3v4"),
             )
         else:
